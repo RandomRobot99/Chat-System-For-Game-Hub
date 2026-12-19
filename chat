@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>General Chat</title>
+<style>
+[hidden] { display: none !important; }
+body { font-family: sans-serif; background: #1e1e2e; color: #eee; max-width: 700px; margin: 20px auto; padding: 0 12px; }
+#connect, #sendForm { display: flex; gap: 8px; margin-top: 10px; }
+input { flex: 1; padding: 8px; }
+button { padding: 8px 14px; }
+#log { height: 360px; overflow-y: auto; background: #11111b; border-radius: 6px; padding: 10px; margin-top: 10px; }
+#log div { margin-bottom: 4px; }
+.system { color: #999; font-style: italic; }
+.error { color: #f38ba8; }
+</style>
+</head>
+<body>
+<h1>General Chat</h1>
+
+<div id="connect">
+  <input id="server" placeholder="Server address, e.g. wss://your-app.onrender.com">
+  <input id="username" placeholder="Username" maxlength="24">
+  <button id="join">Join</button>
+</div>
+
+<div id="log"></div>
+
+<form id="sendForm" hidden>
+  <input id="message" maxlength="280" placeholder="Type a message..." autocomplete="off">
+  <button>Send</button>
+</form>
+
+<script>
+// Change this to your server's address once it's deployed (wss:// for https hosts).
+const DEFAULT_SERVER = "wss://your-app.onrender.com";
+
+const connectBox = document.getElementById("connect");
+const serverInput = document.getElementById("server");
+const usernameInput = document.getElementById("username");
+const joinButton = document.getElementById("join");
+const logBox = document.getElementById("log");
+const sendForm = document.getElementById("sendForm");
+const messageInput = document.getElementById("message");
+
+serverInput.value = DEFAULT_SERVER;
+let socket = null;
+
+function addLine(text, className) {
+  const line = document.createElement("div");
+  if (className) line.className = className;
+  line.textContent = text; // textContent keeps messages from running as HTML
+  logBox.appendChild(line);
+  logBox.scrollTop = logBox.scrollHeight;
+}
+
+joinButton.addEventListener("click", () => {
+  const url = serverInput.value.trim();
+  const username = usernameInput.value.trim();
+  if (!url || !username) {
+    addLine("Enter a server address and a username.", "error");
+    return;
+  }
+
+  socket = new WebSocket(url);
+
+  socket.onopen = () => {
+    socket.send(JSON.stringify({ action: "join", username: username }));
+  };
+
+  socket.onmessage = (event) => {
+    const data = JSON.parse(event.data);
+    if (data.type === "joined") {
+      connectBox.hidden = true;
+      sendForm.hidden = false;
+      messageInput.focus();
+      addLine(`You joined as ${data.username}.`, "system");
+    } else if (data.type === "message") {
+      addLine(`${data.username}: ${data.message}`);
+    } else if (data.type === "system") {
+      addLine(data.message, "system");
+    } else if (data.type === "error") {
+      addLine(data.error, "error");
+      socket.close();
+    }
+  };
+
+  socket.onerror = () => addLine("Could not connect to the server.", "error");
+
+  socket.onclose = () => {
+    sendForm.hidden = true;
+    connectBox.hidden = false;
+    addLine("Disconnected from chat.", "error");
+  };
+});
+
+sendForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const text = messageInput.value.trim();
+  if (!text || !socket || socket.readyState !== WebSocket.OPEN) return;
+  socket.send(JSON.stringify({ action: "message", message: text }));
+  messageInput.value = "";
+});
+</script>
+</body>
+</html>
